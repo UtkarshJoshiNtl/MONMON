@@ -41,7 +41,7 @@
 pip install visage
 
 # Or install from source
-git clone https://github.com/anomalyco/visage
+git clone https://github.com/UtkarshJoshiNtl/Visage
 cd visage
 pip install -e .
 
@@ -493,7 +493,7 @@ Dependencies (installed automatically):
 ## Development
 
 ```bash
-git clone https://github.com/anomalyco/visage
+git clone https://github.com/UtkarshJoshiNtl/Visage
 cd visage
 pip install -e ".[dev]"
 python -m pytest tests/ -v

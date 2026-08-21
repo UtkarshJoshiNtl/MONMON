@@ -22,7 +22,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         prog="visage",
         description="System performance dashboard",
-        epilog="See https://github.com/anomalyco/visage",
+        epilog="See https://github.com/UtkarshJoshiNtl/Visage",
     )
     parser.add_argument(
         "--benchmark",

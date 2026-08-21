@@ -1,6 +1,5 @@
 """Theme engine — load TOML themes, generate dynamic TCSS."""
 
-import importlib.resources
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -42,7 +41,7 @@ def _load_builtin_themes() -> dict[str, Theme]:
                 colors=colors,
                 graph_style=meta.get("graph_style", "braille"),
             )
-        except Exception:
+        except (OSError, FileNotFoundError, tomllib.TOMLDecodeError, KeyError, TypeError, ValueError):
             continue
     return themes
 
@@ -85,7 +84,7 @@ def load_custom_theme(path: str | Path) -> Theme | None:
             colors=colors,
             graph_style=meta.get("graph_style", "braille"),
         )
-    except Exception:
+    except (OSError, FileNotFoundError, tomllib.TOMLDecodeError, KeyError, TypeError, ValueError):
         return None
 
 

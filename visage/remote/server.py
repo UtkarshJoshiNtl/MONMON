@@ -24,7 +24,7 @@ logger = logging.getLogger("visage.remote")
 
 try:
     from visage import __version__ as _VERSION
-except Exception:
+except (ImportError, AttributeError):
     _VERSION = "unknown"
 
 app = FastAPI(title="Visage Remote", version=_VERSION)
@@ -194,8 +194,8 @@ async def websocket_metrics(websocket: WebSocket):
             await asyncio.sleep(interval)
     except WebSocketDisconnect:
         pass
-    except Exception:
-        logger.exception("WebSocket error")
+    except (OSError, RuntimeError) as e:
+        logger.exception("WebSocket error: %s", e)
 
 
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}

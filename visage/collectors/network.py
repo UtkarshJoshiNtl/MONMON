@@ -31,7 +31,7 @@ def collect() -> dict[str, Any]:
                     "packets_sent": float(counters.packets_sent),
                     "packets_recv": float(counters.packets_recv),
                 }
-        except Exception:
+        except (OSError, PermissionError, psutil.AccessDenied):
             logger.debug("net_io_counters failed", exc_info=True)
 
         pernic: dict[str, dict[str, Any]] = {}
@@ -55,7 +55,7 @@ def collect() -> dict[str, Any]:
                         "packets_recv": float(c.packets_recv),
                         "ip": ip,
                     }
-        except Exception:
+        except (OSError, PermissionError, psutil.AccessDenied):
             logger.debug("net_io_counters(pernic) failed", exc_info=True)
 
         return {
@@ -238,7 +238,7 @@ def collect_per_process(top_n: int = 10) -> list[dict[str, Any]]:
                 if results:
                     results.sort(key=lambda x: x["rx_bytes"] + x["tx_bytes"], reverse=True)
                     return results[:top_n]
-    except Exception:
+    except (ImportError, AttributeError, OSError, psutil.NoSuchProcess, psutil.AccessDenied):
         logger.debug("eBPF per-process attribution failed", exc_info=True)
 
     # 2. Inode-aware socket & namespace fallback.
@@ -304,7 +304,7 @@ def collect_per_process(top_n: int = 10) -> list[dict[str, Any]]:
                 })
 
         results.sort(key=lambda x: x["rx_bytes_est"] + x["tx_bytes_est"] + (x["socket_count"] * 1024), reverse=True)
-    except Exception:
+    except (OSError, ValueError, psutil.NoSuchProcess, psutil.AccessDenied):
         logger.debug("socket-inode per-process attribution failed", exc_info=True)
 
     return results[:top_n]

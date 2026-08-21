@@ -39,10 +39,10 @@ dev = ["pytest>=8.0.0", "pytest-asyncio>=1.0.0"]
 asyncio_mode = "auto"
 
 [project.urls]
-Homepage = "https://github.com/anomalyco/visage"
-Repository = "https://github.com/anomalyco/visage"
-Issues = "https://github.com/anomalyco/visage/issues"
-Documentation = "https://github.com/anomalyco/visage#readme"
+Homepage = "https://github.com/UtkarshJoshiNtl/Visage"
+Repository = "https://github.com/UtkarshJoshiNtl/Visage"
+Issues = "https://github.com/UtkarshJoshiNtl/Visage/issues"
+Documentation = "https://github.com/UtkarshJoshiNtl/Visage#readme"
 
 [project.scripts]
 visage = "visage.__main__:main"

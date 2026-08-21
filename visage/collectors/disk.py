@@ -78,13 +78,13 @@ def collect() -> dict[str, Any]:
                     "read_count": float(c.read_count),
                     "write_count": float(c.write_count),
                 }
-    except Exception:
+    except (OSError, PermissionError, ValueError):
         pass
 
     total_counters = None
     try:
         total_counters = psutil.disk_io_counters()
-    except Exception:
+    except (OSError, PermissionError, ValueError):
         pass
 
     total_stats = {}

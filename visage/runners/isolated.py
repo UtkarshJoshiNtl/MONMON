@@ -248,12 +248,17 @@ class CpufreqLock:
         """Restore original governor and min/max frequencies."""
         if not self._locked:
             return
-        for key in ("scaling_max_freq", "scaling_min_freq", "scaling_governor"):
-            val = self._saved.get(key)
-            if val:
-                self._write(key, val)
-        self._locked = False
-        log.info("CpufreqLock[%d]: restored original governor/freq", self.core_id)
+        try:
+            for key in ("scaling_max_freq", "scaling_min_freq", "scaling_governor"):
+                val = self._saved.get(key)
+                if val:
+                    try:
+                        self._write(key, val)
+                    except (OSError, PermissionError, CpuFreqUnavailableError):
+                        log.warning("CpufreqLock[%d]: failed to restore %s", self.core_id, key)
+            log.info("CpufreqLock[%d]: restored original governor/freq", self.core_id)
+        finally:
+            self._locked = False
 
     @property
     def locked(self) -> bool:
