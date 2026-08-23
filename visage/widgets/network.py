@@ -8,16 +8,6 @@ from textual.widget import Widget
 from visage.util import HistoryBuffer, format_bytes, format_rate, render_sparkline
 
 
-def _fmt_rate(bps: float) -> str:
-    if bps >= 1_000_000_000:
-        return f"{bps / 1_000_000_000:.1f}Gb/s"
-    if bps >= 1_000_000:
-        return f"{bps / 1_000_000:.1f}Mb/s"
-    if bps >= 1_000:
-        return f"{bps / 1_000:.0f}Kb/s"
-    return f"{bps:.0f}b/s"
-
-
 class NetworkWidget(Widget):
     down_rate: float = reactive(0.0)
     up_rate: float = reactive(0.0)
@@ -61,8 +51,8 @@ class NetworkWidget(Widget):
         down_spark = render_sparkline(self._down_hist.normalize(), 12)
         up_spark = render_sparkline(self._up_hist.normalize(), 12)
         self._total_label.update(
-            f"[bold green]\u2193 {_fmt_rate(down)}[/]  {down_spark}\n"
-            f"[bold yellow]\u2191 {_fmt_rate(up)}[/]  {up_spark}"
+            f"[bold green]\u2193 {format_rate(down)}[/]  {down_spark}\n"
+            f"[bold yellow]\u2191 {format_rate(up)}[/]  {up_spark}"
         )
 
         self._cum_label.update(
@@ -76,8 +66,8 @@ class NetworkWidget(Widget):
             ip_short = ip[:15] if ip else ""
             lines.append(
                 f"  [bold]{name:12s}[/] {ip_short:15s} "
-                f"\u2193{_fmt_rate(info.get('bytes_recv', 0)):>10s}  "
-                f"\u2191{_fmt_rate(info.get('bytes_sent', 0)):>10s}"
+                f"\u2193{format_rate(info.get('bytes_recv', 0)):>10s}  "
+                f"\u2191{format_rate(info.get('bytes_sent', 0)):>10s}"
             )
 
         if lines:

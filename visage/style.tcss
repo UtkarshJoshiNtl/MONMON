@@ -1,53 +1,57 @@
 /* Visage — Tokyo Night inspired theme */
 
+/* Consistent spacing values (keep these synchronized across the file) */
+/* gutter: 1, panel-padding: 1, panel-margin: 0, value-padding: 1, modal-padding: 2, modal-margin: 1 */
+
 Screen {
     background: #1a1b26;
 }
 
 #dashboard {
-    layout: vertical;
-    overflow-y: auto;
+    grid-size: 2 4;  /* 2 columns, 4 rows */
+    grid-gutter: 1 1;  /* Tight spacing between panels */
     padding: 0 1;
 }
 
+/* All widgets - consistent styling */
 .metric-card {
-    margin: 0 0 0 0;
+    margin: 0;
     background: #24283b;
     border: solid #3b4261;
     border-title-color: #7aa2f7;
     padding: 0 1;
-    height: auto;
+    height: 1fr;
 }
 
 .metric-title {
     color: #7aa2f7;
     text-style: bold;
-    padding: 0 0 0 0;
-    margin: 0 0 0 0;
+    padding: 0;
+    margin: 0;
 }
 
 .metric-bar-row {
     height: 1;
     layout: horizontal;
-    margin: 0 0 0 0;
+    margin: 0;
 }
 
 .metric-value {
     color: #a9b1d6;
     min-width: 8;
-    padding: 0 0 0 1;
+    padding: 0 1;
 }
 
 .metric-detail {
     color: #a9b1d6;
-    padding: 0 0 0 0;
-    margin: 0 0 0 0;
+    padding: 0;
+    margin: 0;
 }
 
 .metric-graph {
     color: #7dcfff;
-    padding: 0 0 0 0;
-    margin: 0 0 0 0;
+    padding: 0;
+    margin: 0;
 }
 
 ProgressBar {
@@ -73,8 +77,8 @@ Footer {
 
 #proc-filter {
     display: none;
-    margin: 0 0 0 0;
-    padding: 0 0 0 0;
+    margin: 0;
+    padding: 0;
 }
 
 .inspect-modal-container {

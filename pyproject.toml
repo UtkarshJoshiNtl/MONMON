@@ -2,7 +2,7 @@
 name = "visage"
 dynamic = ["version"]
 description = "System Performance Dashboard — live TUI for CPU, memory, disk, network, and processes"
-authors = [{ name = "Anomaly Co." }]
+authors = [{ name = "UtkarshJoshiNtl" }]
 license = { text = "MIT" }
 readme = "README.md"
 requires-python = ">=3.11"

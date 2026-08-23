@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 from textual.app import App, ComposeResult
-from textual.containers import Container
+from textual.containers import Grid
 from textual.widgets import Footer, Header
 from textual import work
 
@@ -42,7 +42,8 @@ class VisageApp(App):
     BINDINGS = [
         ("q", "quit", "Quit"),
         ("r", "refresh_now", "Refresh"),
-        ("d", "cycle_delay", "Speed"),
+        ("+", "increase_speed", "Faster"),
+        ("-", "decrease_speed", "Slower"),
         ("t", "cycle_theme", "Theme"),
         ("g", "cycle_gpu", "GPU"),
     ]
@@ -66,12 +67,18 @@ class VisageApp(App):
         if self._cfg.theme in self._theme_names:
             self._theme_idx = self._theme_names.index(self._cfg.theme)
 
-        cache_dir = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "visage"
-        cached_css = cache_dir / "style.tcss"
-        if cached_css.exists():
-            self.CSS_PATH = str(cached_css)
-        elif not (Path(__file__).parent / "style.tcss").exists():
-            self.CSS = ""
+        # Generate themed TCSS fresh at startup so the configured theme is
+        # always what renders (no stale cache reuse).
+        theme = get_theme(self._cfg.theme) or get_default_theme()
+        tcss = generate_tcss(theme)
+        try:
+            cache_dir = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "visage"
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            cache_path = cache_dir / "style.tcss"
+            cache_path.write_text(tcss)
+            self.CSS_PATH = str(cache_path)
+        except OSError:
+            pass  # fall back to the packaged style.tcss
 
     _WIDGET_CLASSES = {
         "cpu": CpuWidget,
@@ -99,13 +106,16 @@ class VisageApp(App):
 
     def compose(self) -> ComposeResult:
         yield Header()
-        with Container(id="dashboard"):
+        with Grid(id="dashboard"):
             shown = set(self._cfg.enabled_widgets)
             for name in self._cfg.widget_order:
                 if name in shown:
                     cls = self._WIDGET_CLASSES.get(name)
                     if cls:
-                        yield cls()
+                        widget = cls()
+                        if name in ("gpu", "processes"):
+                            widget.styles.grid_column_span = 2
+                        yield widget
         yield Footer()
 
     def on_mount(self) -> None:
@@ -130,11 +140,7 @@ class VisageApp(App):
         self._disk_tracker.update(disk_snapshot.get("total", {}))
         net_snapshot = net_col.collect()
         net_total = net_snapshot.get("total", {})
-        net_delta = self._net_tracker.update(net_total)
-        net_widget_data = {
-            "total": net_delta,
-            "pernic": net_snapshot.get("pernic", {}),
-        }
+        self._net_tracker.update(net_total)
 
         self.fetch_system_metrics()
         self._sys_timer = self.set_interval(self._interval, self.fetch_system_metrics)
@@ -268,15 +274,25 @@ class VisageApp(App):
         self.fetch_process_metrics()
         self.fetch_sensor_metrics()
 
-    def action_cycle_delay(self) -> None:
-        speeds = {0.5: "0.5s", 1.0: "1s", 2.0: "2s", 5.0: "5s"}
-        current = list(speeds.keys())
-        idx = current.index(self._interval) if self._interval in current else 1
-        self._interval = current[(idx + 1) % len(current)]
-        self.notify(f"Refresh: {speeds[self._interval]}", timeout=2)
-        if self._sys_timer is not None:
-            self._sys_timer.stop()
-        self._sys_timer = self.set_interval(self._interval, self.fetch_system_metrics)
+    def action_increase_speed(self) -> None:
+        speeds = [0.5, 1.0, 2.0, 5.0]
+        current_idx = speeds.index(self._interval) if self._interval in speeds else 1
+        if current_idx > 0:
+            self._interval = speeds[current_idx - 1]
+            self.notify(f"Refresh: {self._interval}s", timeout=2)
+            if self._sys_timer is not None:
+                self._sys_timer.stop()
+            self._sys_timer = self.set_interval(self._interval, self.fetch_system_metrics)
+
+    def action_decrease_speed(self) -> None:
+        speeds = [0.5, 1.0, 2.0, 5.0]
+        current_idx = speeds.index(self._interval) if self._interval in speeds else 1
+        if current_idx < len(speeds) - 1:
+            self._interval = speeds[current_idx + 1]
+            self.notify(f"Refresh: {self._interval}s", timeout=2)
+            if self._sys_timer is not None:
+                self._sys_timer.stop()
+            self._sys_timer = self.set_interval(self._interval, self.fetch_system_metrics)
 
     def action_cycle_theme(self) -> None:
         if not self._theme_names:

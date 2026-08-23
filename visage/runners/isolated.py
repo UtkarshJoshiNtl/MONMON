@@ -87,6 +87,18 @@ class BenchmarkResult:
 
     error: str | None = None
 
+    def __post_init__(self) -> None:
+        """Compute derived metrics from raw values."""
+        if self.cycles > 0 and self.instructions > 0:
+            object.__setattr__(self, "ipc", self.instructions / self.cycles)
+        if self.wall_time > 0:
+            if self.cycles > 0:
+                object.__setattr__(self, "cycles_per_sec", self.cycles / self.wall_time)
+            if self.instructions > 0:
+                object.__setattr__(self, "inst_per_sec", self.instructions / self.wall_time)
+            if self.cache_misses > 0:
+                object.__setattr__(self, "miss_per_sec", self.cache_misses / self.wall_time)
+
 
 @dataclasses.dataclass(frozen=True)
 class BenchmarkSummary:

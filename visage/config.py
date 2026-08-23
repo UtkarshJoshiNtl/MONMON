@@ -10,10 +10,10 @@ from typing import Any
 class VisageConfig:
     refresh_interval: float = 1.0
     enabled_widgets: list[str] = field(default_factory=lambda: [
-        "cpu", "memory", "disk", "network", "gpu", "psi", "sensors", "battery", "docker", "processes",
+        "cpu", "memory", "network", "disk", "gpu", "processes",
     ])
     widget_order: list[str] = field(default_factory=lambda: [
-        "cpu", "memory", "disk", "network", "gpu", "psi", "sensors", "battery", "docker", "processes",
+        "cpu", "memory", "network", "disk", "gpu", "processes",
     ])
     thresholds: dict[str, Any] = field(default_factory=lambda: {
         "cpu": {"red": 80, "yellow": 50},

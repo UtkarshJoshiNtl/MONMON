@@ -71,6 +71,7 @@ class CpuWidget(Widget):
     def watch_percent(self, value: float) -> None:
         self._bar.progress = min(value, 100.0)
         spark = render_sparkline(self._cpu_hist.normalize_pct(), 15)
+        # Always show numeric percentage for color-blind safety
         self._pct.update(f"{format_percent(value)}  {spark}")
 
     def watch_per_cpu(self, cores: list[float]) -> None:
@@ -165,6 +166,16 @@ class CpuWidget(Widget):
         self._detail.update(detail)
 
     def update_data(self, data: dict) -> None:
+        # Handle degraded/unavailable state
+        if data.get("percent") == 0.0 and data.get("count") == 0:
+            self._pct.update("[dim]N/A[/]")
+            self._info.update("[dim]Data unavailable[/]")
+            self._freq_label.update("")
+            self._graph.update("")
+            self._detail.update("")
+            self._stats.update("")
+            return
+
         self.percent = data["percent"]
         self._cpu_hist.push(data["percent"])
         self.per_cpu = data.get("per_cpu", [])
@@ -181,6 +192,8 @@ class CpuWidget(Widget):
         if uptime > 0:
             self._uptime = uptime
             self._info.update(f"Uptime: {_fmt_uptime(uptime)}")
+        else:
+            self._info.update("[dim]Uptime: N/A[/]")
 
         freq_cur = data.get("freq_current", 0.0)
         freq_min = data.get("freq_min", 0.0)
@@ -194,7 +207,7 @@ class CpuWidget(Widget):
                 parts.append(f"({freq_min:.0f}\u2013{freq_max:.0f} MHz)")
             self._freq_label.update("Freq: " + " ".join(parts))
         else:
-            self._freq_label.update("")
+            self._freq_label.update("[dim]Freq: N/A[/]")
 
         ctx_ps = data.get("ctx_per_sec", 0.0)
         intr_ps = data.get("interrupts_per_sec", 0.0)
@@ -213,4 +226,4 @@ class CpuWidget(Widget):
                 stat_parts.append(f"softirq: {soft_ps:.0f}/s")
             self._stats.update("  ".join(stat_parts))
         else:
-            self._stats.update("")
+            self._stats.update("[dim]Stats: N/A[/]")

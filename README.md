@@ -1,11 +1,13 @@
 # Visage v0.2.0 — System Performance Dashboard
 
+[![CI](https://github.com/UtkarshJoshiNtl/Visage/actions/workflows/ci.yml/badge.svg)](https://github.com/UtkarshJoshiNtl/Visage/actions/workflows/ci.yml)
+
 > A live terminal UI that puts your system's vital metrics at your fingertips.
 > Built for developers who want to understand what their machine is doing, in real time.
 
 ```
 ┌──────────────────────────────────────────────────────┐
-│  Visage                         Theme: Nord  Ctrl+Q  │
+│  Visage                                    Ctrl+Q  │
 │                                                       │
 │  CPU — AMD Ryzen 9 5950X                              │
 │  ████████████████████████░░░░░░░  83%                 │
@@ -13,13 +15,17 @@
 │                                                       │
 │  Memory                                               │
 │  ██████████████████░░░░░░░░░░░  6.3 / 15.5 GB        │
-│  Swap: 0.5 / 2.0 GB                                   │
 │                                                       │
 │  Network                                              │
 │  ↓ 18.2 Mb/s  ↑ 2.1 Mb/s   ↓ 120 GB  ↑ 45 GB       │
 │  eth0  192.168.1.42  ↓18.2Mb/s  ↑2.1Mb/s            │
 │                                                       │
-│  Sensors — Core: 65°C  NVMe: 42°C  CPU Fan: 1200 RPM │
+│  Disk                                                 │
+│  Read: 45.2 MB/s  Write: 12.8 MB/s                   │
+│                                                       │
+│  GPU — NVIDIA RTX 4090                               │
+│  ████████████████████░░░░░░░  78% SM  65% MEM        │
+│  2.4 GHz  350W  65°C                                  │
 │                                                       │
 │  Processes                                            │
 │  Name                  PID    CPU%   Mem%    RSS      │
@@ -27,8 +33,7 @@
 │    python3             5678    8.7    4.2   680 MB   │
 │    clang              12345    5.1    2.8   450 MB   │
 │                                                       │
-│  q:Quit r:Refresh d:Speed t:Theme s:Sort a:Agg v:Vim │
-│  l:Long n:Nice /:Filter x:Signal enter:Detail         │
+│  q:Quit r:Refresh +:Faster -:Slower g:GPU             │
 └──────────────────────────────────────────────────────┘
 ```
 
@@ -53,65 +58,26 @@ visage
 
 ### Dashboard Mode (default)
 
-Shows live metrics in a terminal UI:
+Shows live metrics in a terminal UI with a single-screen grid layout:
 
 | Section | Shows |
 |---------|-------|
 | **CPU** | Total usage bar, per-core mini-graphs, model name, frequency, uptime, context switches |
-| **Memory** | RAM bar with used/total, swap usage, buffers/cached/reclaimable breakdown |
-| **Disk** | Per-partition read/write rates, usage bars with mount points and space info |
-| **Network** | Per-interface download/upload rates with IP addresses, cumulative totals, socket tracking |
+| **Memory** | RAM bar with used/total, swap usage (compact display) |
+| **Network** | Per-interface download/upload rates with IP addresses, cumulative totals |
+| **Disk** | Per-partition read/write rates (compact display) |
 | **GPU** | Multi-GPU array support, SM/memory utilization, clocks, power, temperature, PCIe bandwidth, roofline analysis, sparkline graphs |
-| **Sensors** | CPU temperature, NVMe temps, fan speeds (hwmon), RAPL power consumption |
-| **Battery** | Charge level with bar and status (when present) |
-| **Docker** | Container CPU/Memory/Net/Block I/O stats (when Docker available) |
-| **Processes** | Top processes with AI framework tagging (vLLM, PyTorch, Ollama, etc.), sort, tree view, aggregate mode, filtering, deep-dive modal, signal sending, vim navigation |
+| **Processes** | Top processes with AI framework tagging (vLLM, PyTorch, Ollama, etc.), sort, tree view, aggregate mode, filtering |
 
 ### Controls
-
-**Global:**
 
 | Key | Action |
 |-----|--------|
 | `q` | Quit |
 | `r` | Force refresh all metrics |
-| `d` | Cycle refresh speed (0.5s → 1s → 2s → 5s) |
-| `t` | Cycle color themes (Tokyo Night → Dracula → Gruvbox → Nord → Monokai → Solarized) |
+| `+` | Increase refresh speed (5s → 2s → 1s → 0.5s) |
+| `-` | Decrease refresh speed (0.5s → 1s → 2s → 5s) |
 | `g` | Cycle active GPU in multi-GPU setups |
-
-**Process widget** (when focused):
-
-| Key | Action |
-|-----|--------|
-| `up`/`down` | Navigate process list |
-| `PageUp`/`PageDown` | Page through process list (10 rows) |
-| `s` | Cycle sort mode. First press toggles direction, subsequent presses cycle CPU → MEM → PID → NAME |
-| `a` | Toggle aggregate mode (group processes by name, show totals) |
-| `t` | Toggle tree view (parent/child hierarchy) |
-| `v` | Toggle vim keybinding mode |
-| `l` | Toggle long command line display |
-| `i` | Open interactive Process Diagnostics deep-dive modal (FDs, sockets, threads, memory) |
-| `n` | Renice selected process (set priority) |
-| `/` | Filter/search processes by name or AI framework |
-| `Enter` | Toggle detail panel for selected process |
-| `x` | Send signal to selected process |
-| `Esc` | Close detail/filter/signal panel or modal |
-
-### Vim Mode
-
-Press `v` to enter vim mode, then use:
-
-| Key | Action |
-|-----|--------|
-| `j`/`k` | Move down/up one row |
-| `h`/`l` | Move up/down 5 rows |
-| `gg` | Jump to first process |
-| `G` | Jump to last process |
-| `Esc` | Exit vim mode |
-
-### Aggregate Mode
-
-Press `a` to collapse processes by name. Shows total CPU/MEM/RSS across all instances with a count `(N)`. Great for seeing total resource usage of multi-process apps like Chrome or Firefox.
 
 ### Benchmark Mode
 

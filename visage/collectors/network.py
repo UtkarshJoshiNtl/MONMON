@@ -18,8 +18,6 @@ _prev_total: dict[str, float] = {}
 
 def collect() -> dict[str, Any]:
     """Collect network I/O counters with delta-based rates."""
-    global _prev_per_nic, _prev_total
-
     with _lock:
         total: dict[str, Any] = {}
         try:

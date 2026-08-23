@@ -58,6 +58,7 @@ class MemoryWidget(Widget):
             color = "yellow"
         else:
             color = "green"
+        # Always show numeric percentage for color-blind safety
         self._pct.update(f"[{color}]{format_percent(value)}[/]  {spark}")
 
     def watch_used(self, _: int) -> None:
@@ -76,6 +77,13 @@ class MemoryWidget(Widget):
         self._detail.update(f"{used_fmt} / {total_fmt}{swap}")
 
     def update_data(self, data: dict) -> None:
+        # Handle degraded/unavailable state
+        if data.get("total") == 0:
+            self._pct.update("[dim]N/A[/]")
+            self._detail.update("[dim]Data unavailable[/]")
+            self._breakdown.update("")
+            return
+
         self._hist.push(data["percent"])
         self.percent = data["percent"]
         self.used = data["used"]
@@ -100,4 +108,4 @@ class MemoryWidget(Widget):
         if parts:
             self._breakdown.update("  ".join(parts))
         else:
-            self._breakdown.update("")
+            self._breakdown.update("[dim]No breakdown data[/]")

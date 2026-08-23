@@ -127,7 +127,7 @@ def _read_uptime() -> float:
 
 
 def collect() -> dict:
-    global _cpu_count, _prev, _prev_ctx, _prev_intr, _prev_softirq, _prev_time
+    global _cpu_count, _prev_ctx, _prev_intr, _prev_softirq, _prev_time
 
     with _lock:
         fd = _get_fd()
