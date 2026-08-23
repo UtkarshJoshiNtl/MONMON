@@ -1,51 +1,112 @@
-.\" Visage — System Performance Dashboard
-.TH VISAGE 1 "2026-08-21" "Visage 0.2.0" "User Commands"
+.\" Visage — Reproducible, hardware-isolated benchmarking for Linux
+.TH VISAGE 1 "2026-08-23" "Visage 0.2.0" "User Commands"
 .SH NAME
-visage \- system performance dashboard
+visage \- reproducible, hardware-isolated benchmarking for Linux, with full system context attached to every result
 .SH SYNOPSIS
 .B visage
-[\fIOPTIONS\fR]
+.RI [ benchmark " [" PRESET ]]
+.br
+.B visage
+.B benchmark
+.RI [ PRESET ]
+.br
+.B visage
+.B watch
+.RI [ OPTIONS ]
+.br
+.B visage
+.B serve
+.RI [ OPTIONS ]
+.br
+.B visage
+.B export
+.RI [ OPTIONS ]
+.br
+.B visage
+.B ci-gate
+.I EXECUTABLE
+.RI [ ARGS ...]
+.RI [ OPTIONS ]
 .SH DESCRIPTION
 .B Visage
-is a real-time system performance dashboard for Linux, providing live monitoring of CPU, memory, disk, network, GPU, sensors, and processes in a beautiful terminal UI.
+runs reproducible benchmarks on Linux with hardware isolation (CPU core
+pinning, cpuset cgroups, cpufreq locks) and PMU-derived metrics (IPC, cache
+misses) via
+.BR perf_event_open (2),
+attaching full system context to every result.
+It also includes a live terminal dashboard
+.RB ( watch ),
+a remote monitoring API
+.RB ( serve ),
+and metric export
+.RB ( export )
+as supporting features.
+Running
+.B visage
+with no command runs the benchmark suite.
+.SH COMMANDS
+.TP
+.BI benchmark " [PRESET]"
+Run inline benchmarks and print scored results.
+.I PRESET
+is one of
+.BR cpu ", " memory ", " disk ", or " all
+(default: all). This is the default command when none is given.
+.TP
+.B watch
+Launch the interactive TUI dashboard (live CPU, memory, disk, network, GPU,
+sensors, PSI, battery, Docker, processes).
+.TP
+.B serve
+Start the remote monitoring HTTP/WebSocket API server.
+.TP
+.B export
+Write a metrics snapshot to JSON/JSONL, or append CSV rows continuously.
+.TP
+.BI ci-gate " EXECUTABLE"
+Run EXECUTABLE repeatedly on an isolated core with PMU counters and assert
+noise/statistical/regression thresholds. Exits 0 on pass, 1 on regression.
+Arguments after
+.B \-\-
+are passed to EXECUTABLE.
 .SH OPTIONS
-.TP
-.BR \-\-benchmark
-Run CPU, memory, and disk benchmarks.
-.TP
-.BR \-\-remote
-Start the remote monitoring HTTP server (default port 8090).
-.TP
-.BI \-\-remote\-host " HOST"
-Remote server bind address (default: 127.0.0.1). Binding to a non-loopback address without VISAGE_AUTH_TOKEN set prints a warning at startup.
-.TP
-.BI \-\-remote\-port " PORT"
-Remote server port (default: 8090).
-.TP
-.BR \-\-export
-Snapshot metrics once to JSON.
-.TP
-.BR \-\-export\-continuous
-Continuous CSV export at regular intervals. Appends to an existing file, reusing its header line.
-.TP
-.BI \-\-export\-interval " SECS"
-Interval in seconds for continuous export (default: 5.0).
-.TP
-.BI \-\-export\-format " FORMAT"
-Export format: \fBjson\fR (single file) or \fBjsonl\fR (JSON lines, one per line). Default: json.
-.TP
-.BI \-\-output " PATH"
-Output path for \-\-export (default: ~/visage_snapshot.json).
+.SS watch
 .TP
 .BI \-\-config " PATH"
 Path to config JSON file.
-.SS CI Gate Options
+.SS serve
 .TP
-.BI \-\-ci\-test " EXECUTABLE"
-Run the isolated CI performance benchmark gate on EXECUTABLE and exit 0 (pass) or 1 (regression).
+.BI \-\-remote\-host " HOST"
+Server bind address (default: 127.0.0.1). Binding to a non-loopback address without VISAGE_AUTH_TOKEN set prints a warning at startup. Aliases:
+.BR \-\-host .
 .TP
-.BI \-\-test\-args " ARGS..."
-Arguments passed to \-\-ci-test executable.
+.BI \-\-remote\-port " PORT"
+Server port (default: 8090). Aliases:
+.BR \-\-port .
+.SS export
+.TP
+.BI \-\-output " PATH"
+Output path (default: ~/visage_snapshot.json). Aliases:
+.BR \-o .
+.TP
+.BI \-\-format " FORMAT"
+Snapshot format:
+.B json
+(single file) or
+.B jsonl
+(JSON lines, one per line). Default: json. Alias:
+.BR \-\-export\-format .
+.TP
+.BR \-\-continuous
+Append CSV rows at regular intervals instead of writing one snapshot (Ctrl+C to stop). Appends to an existing file, reusing its header line. Aliases:
+.BR \-\-export\-continuous .
+.TP
+.BI \-\-interval " SECS"
+Interval in seconds for
+.B \-\-continuous
+(default: 5.0). Alias:
+.BR \-\-export\-interval .
+.SS ci-gate
 .TP
 .BI \-\-core " N"
 Target CPU core index for isolated benchmarking (default: 0).
@@ -85,7 +146,21 @@ Write a JSON benchmark summary report.
 .TP
 .BR \-\-version
 Show version and exit.
+.PP
+Legacy flags from earlier releases are still accepted at the top level and
+routed to their subcommand:
+.BR \-\-benchmark ,
+.BR \-\-remote ,
+.BR \-\-export ,
+.BR \-\-export\-continuous ,
+.BR \-\-export\-format ,
+.BR \-\-export\-interval ,
+.BR \-\-ci\-test ,
+.B \-\-test\-args .
 .SH KEYS
+Available in
+.B visage watch
+only.
 .SS Global Keys
 .TP
 .B q
@@ -94,8 +169,11 @@ Quit the dashboard.
 .B r
 Force refresh all metrics.
 .TP
-.B d
-Cycle refresh speed (0.5s, 1s, 2s, 5s).
+.B +
+Increase refresh speed (5s → 2s → 1s → 0.5s).
+.TP
+.B -
+Decrease refresh speed (0.5s → 1s → 2s → 5s).
 .TP
 .B t
 Cycle through color themes.
@@ -168,25 +246,30 @@ Alternative user configuration file.
 .SH EXAMPLES
 .TP
 .B visage
+Run the full benchmark suite (default action).
+.TP
+.B visage benchmark cpu
+Run only the CPU benchmark.
+.TP
+.B visage watch
 Start the live dashboard.
 .TP
-.B visage \-\-remote \-\-remote\-port 9090
+.B visage serve \-\-remote\-port 9090
 Start remote server on port 9090.
 .TP
-.B visage \-\-export \-\-output metrics.json
+.B visage export \-\-output metrics.json
 Export a single metrics snapshot.
 .TP
-.B visage \-\-export \-\-export\-format jsonl \-\-output metrics.jsonl
+.B visage export \-\-format jsonl \-\-output metrics.jsonl
 Export as JSON Lines (append-friendly).
 .TP
-.B visage \-\-ci\-test ./build/my_engine \-\-core 3 \-\-iterations 10 \-\-max\-cv 2.0
+.B visage ci-gate ./build/my_engine \-\-core 3 \-\-iterations 10 \-\-max\-cv 2.0
 Run the CI performance gate on core 3; exits non-zero on regression.
 .SH SEE ALSO
-.BR htop (1),
-.BR btop (1),
-.BR free (1),
-.BR vmstat (8)
+.BR perf (1),
+.BR taskset (1),
+.BR htop (1)
 .SH AUTHOR
-Anomaly Co.
+UtkarshJoshiNtl
 .SH LICENSE
 MIT

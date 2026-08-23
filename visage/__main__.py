@@ -1,12 +1,17 @@
-"""Entry point for ``python -m visage``.
+"""Entry point for ``python -m visage`` and the ``visage`` console script.
 
-Usage:
-    python -m visage              # Live dashboard (default)
-    python -m visage --benchmark  # Run benchmarks
-    python -m visage --remote     # Start remote monitoring server
-    python -m visage --export     # Snapshot metrics to JSON
-    python -m visage --export-continuous  # Continuous CSV export
-    visage                        # Same as above (if installed)
+Command structure
+-----------------
+    visage                        # Run benchmarks (default action)
+    visage benchmark [preset]     # Run benchmarks: cpu | memory | disk | all
+    visage watch                  # Launch the live TUI dashboard
+    visage serve                  # Start the remote monitoring HTTP server
+    visage export                 # Snapshot metrics to JSON / JSONL / CSV
+    visage ci-gate EXECUTABLE     # Hardware-isolated CI performance gate
+
+Legacy boolean flags from earlier releases (--benchmark, --remote, --export,
+--export-continuous, --ci-test) are still accepted and mapped to the
+corresponding subcommand automatically.
 """
 
 import argparse
@@ -17,173 +22,335 @@ from pathlib import Path
 
 from visage import __version__ as _VISAGE_VERSION
 
+_SUBCOMMANDS = ("benchmark", "watch", "serve", "export", "ci-gate")
 
-def main() -> None:
+_CI_GATE_FLAGS = {
+    "--core", "--iterations", "--max-cv", "--min-ipc", "--max-time",
+    "--max-ipc-drop", "--max-time-increase", "--max-miss-increase",
+    "--baseline", "--save-baseline", "--output-md", "--output-json",
+    "-h", "--help",
+}
+
+
+def _translate_legacy_argv(argv: list[str]) -> list[str]:
+    """Map pre-subcommand boolean flags onto their new subcommands.
+
+    Keeps one-command workflows working: ``visage --benchmark`` becomes
+    ``visage benchmark``, ``visage --ci-test X --test-args ...`` becomes
+    ``visage ci-gate X ...``, and so on.
+    """
+    if not argv:
+        return argv
+
+    first = argv[0]
+    if first in ("-h", "--help", "--version") or first in _SUBCOMMANDS:
+        return argv
+
+    tokens = list(argv)
+
+    if "--ci-test" in tokens:
+        idx = tokens.index("--ci-test")
+        if idx + 1 >= len(tokens):
+            raise SystemExit(
+                "visage: error: --ci-test requires an EXECUTABLE argument"
+            )
+        executable = tokens[idx + 1]
+        del tokens[idx : idx + 2]
+
+        pre: list[str] = []
+        test_arg_values: list[str] = []
+        rest: list[str] = []
+        if "--test-args" in tokens:
+            t_idx = tokens.index("--test-args")
+            pre = tokens[:t_idx]
+            rest = tokens[t_idx + 1 :]
+            while rest and rest[0] not in _CI_GATE_FLAGS:
+                test_arg_values.append(rest.pop(0))
+        else:
+            pre = tokens
+
+        # Gate flags must come BEFORE the '--' separator: argparse sends
+        # everything after '--' to positionals.
+        return [
+            "ci-gate",
+            executable,
+            *pre,
+            *rest,
+            *(["--"] if test_arg_values else []),
+            *test_arg_values,
+        ]
+
+    if "--remote" in tokens:
+        return ["serve", *tokens]
+
+    if "--export" in tokens or "--export-continuous" in tokens:
+        return ["export", *tokens]
+
+    if "--benchmark" in tokens:
+        tokens.remove("--benchmark")
+        return ["benchmark", *tokens]
+
+    if "--config" in tokens:
+        return ["watch", *tokens]
+
+    return tokens
+
+
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="visage",
-        description="System performance dashboard",
-        epilog="See https://github.com/UtkarshJoshiNtl/Visage",
-    )
-    parser.add_argument(
-        "--benchmark",
-        action="store_true",
-        help="Run CPU, memory, and disk benchmarks",
-    )
-    parser.add_argument(
-        "--remote",
-        action="store_true",
-        help="Start remote monitoring HTTP server (default port 8090)",
-    )
-    parser.add_argument(
-        "--remote-port",
-        type=int,
-        default=8090,
-        help="Remote server port",
-    )
-    parser.add_argument(
-        "--remote-host",
-        type=str,
-        default="127.0.0.1",
-        help="Remote server bind address (default: 127.0.0.1)",
-    )
-    parser.add_argument(
-        "--export",
-        action="store_true",
-        help="Snapshot metrics once to JSON",
-    )
-    parser.add_argument(
-        "--export-continuous",
-        action="store_true",
-        help="Continuous CSV export at regular intervals",
-    )
-    parser.add_argument(
-        "--export-interval",
-        type=float,
-        default=5.0,
-        help="Interval in seconds for continuous export (default: 5.0)",
-    )
-    parser.add_argument(
-        "--export-format",
-        choices=["json", "jsonl"],
-        default="json",
-        help="Export format: json (single file) or jsonl (JSON lines, one per line)",
-    )
-    parser.add_argument(
-        "--output",
-        type=str,
-        default=str(Path.home() / "visage_snapshot.json"),
-        help="Output path for --export",
-    )
-    parser.add_argument(
-        "--config",
-        type=str,
-        default=None,
-        help="Path to config JSON",
-    )
-    parser.add_argument(
-        "--ci-test",
-        type=str,
-        metavar="EXECUTABLE",
-        default=None,
-        help="Run isolated CI performance benchmark gate on EXECUTABLE",
-    )
-    parser.add_argument(
-        "--test-args",
-        nargs="*",
-        default=[],
-        help="Arguments passed to --ci-test executable",
-    )
-    parser.add_argument(
-        "--core",
-        type=int,
-        default=0,
-        help="Target CPU core index for isolated benchmarking (default: 0)",
-    )
-    parser.add_argument(
-        "--iterations",
-        type=int,
-        default=10,
-        help="Number of iterations for benchmarking (default: 10)",
-    )
-    parser.add_argument(
-        "--max-cv",
-        type=float,
-        default=2.0,
-        help="Max allowable noise CV percentage (default: 2.0%%)",
-    )
-    parser.add_argument(
-        "--min-ipc",
-        type=float,
-        default=None,
-        help="Minimum required IPC assertion",
-    )
-    parser.add_argument(
-        "--max-time",
-        type=float,
-        default=None,
-        help="Maximum allowed mean wall time in seconds",
-    )
-    parser.add_argument(
-        "--max-ipc-drop",
-        type=float,
-        default=None,
-        help="Max allowed IPC drop percentage under baseline",
-    )
-    parser.add_argument(
-        "--max-time-increase",
-        type=float,
-        default=None,
-        help="Max allowed wall time increase percentage over baseline",
-    )
-    parser.add_argument(
-        "--max-miss-increase",
-        type=float,
-        default=None,
-        help="Max allowed cache miss increase percentage over baseline",
-    )
-    parser.add_argument(
-        "--baseline",
-        type=str,
-        default=None,
-        help="Path to baseline benchmark JSON file",
-    )
-    parser.add_argument(
-        "--save-baseline",
-        type=str,
-        default=None,
-        help="Path to save current run as baseline JSON",
-    )
-    parser.add_argument(
-        "--output-md",
-        type=str,
-        default=None,
-        help="Path to write GitHub Actions markdown summary report",
-    )
-    parser.add_argument(
-        "--output-json",
-        type=str,
-        default=None,
-        help="Path to write JSON benchmark summary report",
+        description=(
+            "Reproducible, hardware-isolated benchmarking for Linux, "
+            "with full system context attached to every result."
+        ),
+        epilog=(
+            "command structure:\n"
+            "  visage                    run the benchmark suite (default)\n"
+            "  visage benchmark [preset] run cpu | memory | disk | all\n"
+            "  visage watch              live TUI dashboard\n"
+            "  visage serve              remote monitoring HTTP API\n"
+            "  visage export             snapshot metrics to JSON/JSONL/CSV\n"
+            "  visage ci-gate EXECUTABLE hardware-isolated CI performance gate\n"
+            "\n"
+            "legacy flags (--benchmark, --remote, --export, --export-continuous,\n"
+            "--ci-test) are still accepted and routed to their new subcommand."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--version",
         action="version",
         version=f"visage {_VISAGE_VERSION}",
     )
-    args = parser.parse_args()
+    parser.set_defaults(command=None)
 
-    if args.ci_test:
-        _run_ci_gate_cli(args)
-    elif args.benchmark:
-        _run_benchmark()
-    elif args.remote:
-        _run_remote(args.remote_host, args.remote_port)
-    elif args.export:
-        _run_export(args.output, args.export_format)
-    elif args.export_continuous:
-        _run_export_continuous(args.output, args.export_interval)
-    else:
+    subs = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    p_bench = subs.add_parser(
+        "benchmark",
+        help="run the benchmark suite (default command)",
+        description=(
+            "Run CPU, memory, and disk benchmarks inline and print scored "
+            "results. This is the default action when no command is given."
+        ),
+    )
+    p_bench.add_argument(
+        "preset",
+        nargs="?",
+        default="all",
+        choices=["cpu", "memory", "disk", "all"],
+        help="which benchmark(s) to run (default: all)",
+    )
+
+    p_watch = subs.add_parser(
+        "watch",
+        help="launch the live TUI dashboard",
+        description=(
+            "Launch the interactive terminal dashboard (previously the "
+            "default behavior of bare 'visage')."
+        ),
+    )
+    p_watch.add_argument(
+        "--config",
+        type=str,
+        default=None,
+        help="Path to config JSON",
+    )
+
+    p_serve = subs.add_parser(
+        "serve",
+        help="start the remote monitoring HTTP API server",
+        description="Start the remote monitoring HTTP/WebSocket server.",
+    )
+    p_serve.add_argument(
+        "--remote",
+        action="store_true",
+        dest="remote_legacy",
+        default=False,
+        help=argparse.SUPPRESS,  # legacy no-op flag absorbed by 'serve'
+    )
+    p_serve.add_argument(
+        "--remote-host",
+        "--host",
+        type=str,
+        dest="remote_host",
+        default="127.0.0.1",
+        help="Server bind address (default: 127.0.0.1)",
+    )
+    p_serve.add_argument(
+        "--remote-port",
+        "--port",
+        type=int,
+        dest="remote_port",
+        default=8090,
+        help="Server port (default: 8090)",
+    )
+
+    p_export = subs.add_parser(
+        "export",
+        help="snapshot metrics to JSON, JSON Lines, or CSV",
+        description=(
+            "Write a metrics snapshot to a file. One-shot JSON/JSONL by "
+            "default; pass --continuous for interval CSV output."
+        ),
+    )
+    p_export.add_argument(
+        "--export",
+        action="store_true",
+        dest="export_legacy",
+        default=False,
+        help=argparse.SUPPRESS,  # legacy no-op flag absorbed by 'export'
+    )
+    p_export.add_argument(
+        "--output",
+        "-o",
+        type=str,
+        default=str(Path.home() / "visage_snapshot.json"),
+        help="Output path (default: ~/visage_snapshot.json)",
+    )
+    p_export.add_argument(
+        "--format",
+        "--export-format",
+        type=str,
+        dest="format",
+        choices=["json", "jsonl"],
+        default="json",
+        help="Snapshot format: json (single file) or jsonl (one object per line)",
+    )
+    p_export.add_argument(
+        "--continuous",
+        "--export-continuous",
+        action="store_true",
+        dest="continuous",
+        help="Continuously append CSV rows instead of writing one snapshot",
+    )
+    p_export.add_argument(
+        "--interval",
+        "--export-interval",
+        type=float,
+        dest="interval",
+        default=5.0,
+        help="Interval in seconds for --continuous export (default: 5.0)",
+    )
+
+    p_ci = subs.add_parser(
+        "ci-gate",
+        help="hardware-isolated CI performance gate on EXECUTABLE",
+        description=(
+            "Run EXECUTABLE repeatedly on an isolated core with PMU counters, "
+            "then assert noise/statistical/regression thresholds. Exits 0 on "
+            "pass, 1 on regression. Arguments after '--' are passed to "
+            "EXECUTABLE."
+        ),
+    )
+    p_ci.add_argument(
+        "executable",
+        type=str,
+        metavar="EXECUTABLE",
+        help="Executable to benchmark",
+    )
+    p_ci.add_argument(
+        "test_args",
+        nargs="*",
+        default=[],
+        help="Arguments passed to EXECUTABLE (use '--' to lead with flags)",
+    )
+    p_ci.add_argument(
+        "--core",
+        type=int,
+        default=0,
+        help="Target CPU core index for isolated benchmarking (default: 0)",
+    )
+    p_ci.add_argument(
+        "--iterations",
+        type=int,
+        default=10,
+        help="Number of iterations for benchmarking (default: 10)",
+    )
+    p_ci.add_argument(
+        "--max-cv",
+        type=float,
+        default=2.0,
+        help="Max allowable noise CV percentage (default: 2.0%%)",
+    )
+    p_ci.add_argument(
+        "--min-ipc",
+        type=float,
+        default=None,
+        help="Minimum required IPC assertion",
+    )
+    p_ci.add_argument(
+        "--max-time",
+        type=float,
+        default=None,
+        help="Maximum allowed mean wall time in seconds",
+    )
+    p_ci.add_argument(
+        "--max-ipc-drop",
+        type=float,
+        default=None,
+        help="Max allowed IPC drop percentage under baseline",
+    )
+    p_ci.add_argument(
+        "--max-time-increase",
+        type=float,
+        default=None,
+        help="Max allowed wall time increase percentage over baseline",
+    )
+    p_ci.add_argument(
+        "--max-miss-increase",
+        type=float,
+        default=None,
+        help="Max allowed cache miss increase percentage over baseline",
+    )
+    p_ci.add_argument(
+        "--baseline",
+        type=str,
+        default=None,
+        help="Path to baseline benchmark JSON file",
+    )
+    p_ci.add_argument(
+        "--save-baseline",
+        type=str,
+        default=None,
+        help="Path to save current run as baseline JSON",
+    )
+    p_ci.add_argument(
+        "--output-md",
+        type=str,
+        default=None,
+        help="Path to write GitHub Actions markdown summary report",
+    )
+    p_ci.add_argument(
+        "--output-json",
+        type=str,
+        default=None,
+        help="Path to write JSON benchmark summary report",
+    )
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    raw = list(sys.argv[1:]) if argv is None else list(argv)
+    args = _build_parser().parse_args(_translate_legacy_argv(raw))
+
+    if args.command is None:
+        # Default action per project scope: running visage runs a benchmark.
+        _run_benchmark("all")
+    elif args.command == "benchmark":
+        _run_benchmark(args.preset)
+    elif args.command == "watch":
         _run_dashboard(args.config)
+    elif args.command == "serve":
+        _run_remote(args.remote_host, args.remote_port)
+    elif args.command == "export":
+        if args.continuous:
+            _run_export_continuous(args.output, args.interval)
+        else:
+            _run_export(args.output, args.format)
+    elif args.command == "ci-gate":
+        _run_ci_gate_cli(args)
 
 
 def _run_ci_gate_cli(args: argparse.Namespace) -> None:
@@ -192,7 +359,7 @@ def _run_ci_gate_cli(args: argparse.Namespace) -> None:
 
     console = Console()
     cfg = CiGateConfig(
-        executable=args.ci_test,
+        executable=args.executable,
         args=args.test_args,
         core_id=args.core,
         iterations=args.iterations,
@@ -229,7 +396,7 @@ def _run_dashboard(config_path: str | None = None) -> None:
     sys.exit(app.run())
 
 
-def _run_benchmark() -> None:
+def _run_benchmark(preset: str = "all") -> None:
     from rich.console import Console
     from rich.table import Table
 
@@ -238,9 +405,17 @@ def _run_benchmark() -> None:
     console = Console()
     runner = BenchmarkRunner()
 
-    console.print("[bold]Visage Benchmark Suite[/]\n")
+    suites = {
+        "cpu": ("CPU", runner.cpu),
+        "memory": ("Memory", runner.memory),
+        "disk": ("Disk", runner.disk),
+    }
+    selected = list(suites.values()) if preset == "all" else [suites[preset]]
 
-    for name, method in [("CPU", runner.cpu), ("Memory", runner.memory), ("Disk", runner.disk)]:
+    label = preset.upper() if preset != "all" else "Benchmark Suite"
+    console.print(f"[bold]Visage {label}[/]\n")
+
+    for name, method in selected:
         with console.status(f"Running {name.lower()} benchmark..."):
             result = method()
         table = Table(title=name, box=None)

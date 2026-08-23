@@ -50,13 +50,19 @@ git clone https://github.com/UtkarshJoshiNtl/Visage
 cd visage
 pip install -e .
 
-# Run the dashboard
+# Run the benchmark suite
 visage
+
+# Or launch the live dashboard
+visage watch
 ```
 
 ## Usage
 
-### Dashboard Mode (default)
+Visage is command-based: `benchmark` is the default action, and the live
+dashboard moved to `visage watch`.
+
+### Watch Mode (`visage watch`)
 
 Shows live metrics in a terminal UI with a single-screen grid layout:
 
@@ -77,12 +83,14 @@ Shows live metrics in a terminal UI with a single-screen grid layout:
 | `r` | Force refresh all metrics |
 | `+` | Increase refresh speed (5s → 2s → 1s → 0.5s) |
 | `-` | Decrease refresh speed (0.5s → 1s → 2s → 5s) |
+| `t` | Cycle color themes |
 | `g` | Cycle active GPU in multi-GPU setups |
 
-### Benchmark Mode
+### Benchmark Mode (default)
 
 ```bash
-visage --benchmark
+visage                # full suite: CPU + memory + disk
+visage benchmark cpu  # single test: cpu | memory | disk
 ```
 
 Runs three performance tests inline and prints scored results:
@@ -121,10 +129,10 @@ Visage acts as a deterministic performance gatekeeper in automated CI/CD workflo
 
 ```bash
 # Basic performance assertion on dedicated core 3
-visage --ci-test ./build/my_engine --core 3 --iterations 10 --max-cv 2.0
+visage ci-gate ./build/my_engine --core 3 --iterations 10 --max-cv 2.0
 
 # Compare against saved baseline with max allowed regressions
-visage --ci-test ./build/my_engine \
+visage ci-gate ./build/my_engine \
   --baseline ./benchmarks/baseline.json \
   --max-ipc-drop 5.0 \
   --max-time-increase 5.0 \
@@ -132,7 +140,10 @@ visage --ci-test ./build/my_engine \
   --output-json ./ci_report.json
 
 # Save current run as new baseline
-visage --ci-test ./build/my_engine --save-baseline ./benchmarks/baseline.json
+visage ci-gate ./build/my_engine --save-baseline ./benchmarks/baseline.json
+
+# Pass arguments to the benchmarked executable (after --)
+visage ci-gate ./build/my_engine -- --threads 4
 ```
 
 Outputs GitHub Actions Markdown summaries with silicon IPC, LLC cache misses, and statistical confidence intervals, exiting `0` on success and `1` on regression.
@@ -226,9 +237,9 @@ Alert rules: `op` is one of `gt|lt|gte|lte`, `cooldown` (seconds) suppresses rep
 ### Remote Monitoring
 
 ```bash
-visage --remote
-visage --remote --remote-port 9090  # custom port
-visage --remote --remote-host 0.0.0.0  # bind to all interfaces (default: 127.0.0.1)
+visage serve
+visage serve --remote-port 9090  # custom port
+visage serve --remote-host 0.0.0.0  # bind to all interfaces (default: 127.0.0.1)
 ```
 
 Exposes all metrics as JSON over HTTP, with per-metric endpoints and WebSocket streaming. By default, binds to `127.0.0.1` (localhost only). Set `VISAGE_AUTH_TOKEN` in the environment to enable Bearer token authentication on all endpoints.
@@ -289,11 +300,11 @@ Endpoints:
 
 ```bash
 # JSON snapshot (default)
-visage --export
-visage --export --output /tmp/metrics.json
+visage export
+visage export --output /tmp/metrics.json
 
 # JSON Lines format (append-friendly, one JSON object per line)
-visage --export --export-format jsonl --output metrics.jsonl
+visage export --format jsonl --output metrics.jsonl
 ```
 
 Writes a one-shot snapshot of all metrics to a file (ISO timestamped).
@@ -301,7 +312,7 @@ Writes a one-shot snapshot of all metrics to a file (ISO timestamped).
 ### Continuous Export
 
 ```bash
-visage --export-continuous --export-interval 5 --output metrics.csv
+visage export --continuous --interval 5 --output metrics.csv
 ```
 
 Writes metrics to CSV at regular intervals. Ctrl+C to stop.
@@ -332,35 +343,36 @@ man ./visage.1
 ## CLI Reference
 
 ```
-visage [OPTIONS]
+visage                       Run the benchmark suite (default action)
+visage benchmark [preset]    Run benchmarks: cpu | memory | disk | all
+visage watch [--config PATH] Launch the live TUI dashboard
+visage serve                 Start the remote monitoring HTTP server
+  --remote-host HOST           Bind address (default: 127.0.0.1)
+  --remote-port PORT           Port (default: 8090)
+visage export                Snapshot metrics to a file
+  [--continuous]               Append CSV rows at intervals instead
+  --format {json,jsonl}        Snapshot format (default: json)
+  --interval SECS              Interval for --continuous (default: 5.0)
+  --output PATH                Output path (default: ~/visage_snapshot.json)
+visage ci-gate EXECUTABLE    Hardware-isolated CI performance gate
+  [ARGS after --]              Passed to EXECUTABLE
+  --core N                     Target CPU core index (default: 0)
+  --iterations N               Iterations for benchmarking (default: 10)
+  --max-cv PCT                 Max allowable noise CV percentage (default: 2.0)
+  --min-ipc IPC                Minimum required IPC assertion
+  --max-time SECS              Maximum allowed mean wall time in seconds
+  --max-ipc-drop PCT           Max allowed IPC drop percentage under baseline
+  --max-time-increase PCT      Max allowed wall time increase over baseline
+  --max-miss-increase PCT      Max allowed cache miss increase over baseline
+  --baseline PATH              Path to baseline benchmark JSON file
+  --save-baseline PATH         Save current run as baseline JSON
+  --output-md PATH             Write GitHub Actions markdown summary report
+  --output-json PATH           Write JSON benchmark summary report
+visage --version             Show version and exit
 
-Options:
-  --benchmark              Run CPU, memory, and disk benchmarks
-  --remote                 Start remote monitoring HTTP server
-  --remote-host HOST       Remote server bind address (default: 127.0.0.1)
-  --remote-port PORT       Remote server port (default: 8090)
-  --export                 Snapshot metrics once to JSON
-  --export-continuous      Continuous CSV export at regular intervals
-  --export-interval SECS   Interval for continuous export (default: 5.0)
-  --export-format FORMAT   Export format: json or jsonl (default: json)
-  --output PATH            Output path for --export (default: ~/visage_snapshot.json)
-  --config PATH            Path to config JSON
-  --ci-test EXECUTABLE     Run isolated CI performance benchmark gate on EXECUTABLE
-  --test-args [ARGS...]    Arguments passed to --ci-test executable
-  --core N                 Target CPU core index for isolated benchmarking (default: 0)
-  --iterations N           Number of iterations for benchmarking (default: 10)
-  --max-cv PCT             Max allowable noise CV percentage (default: 2.0)
-  --min-ipc IPC            Minimum required IPC assertion
-  --max-time SECS          Maximum allowed mean wall time in seconds
-  --max-ipc-drop PCT       Max allowed IPC drop percentage under baseline
-  --max-time-increase PCT  Max allowed wall time increase percentage over baseline
-  --max-miss-increase PCT  Max allowed cache miss increase percentage over baseline
-  --baseline PATH          Path to baseline benchmark JSON file
-  --save-baseline PATH     Path to save current run as baseline JSON
-  --output-md PATH         Path to write GitHub Actions markdown summary report
-  --output-json PATH       Path to write JSON benchmark summary report
-  --version                Show version and exit
-  -h, --help               Show help message
+Legacy flags from earlier releases are still accepted and routed to their
+subcommand: --benchmark, --remote, --export, --export-continuous,
+--export-format, --export-interval, --ci-test, --test-args, --config.
 ```
 
 ## Architecture
@@ -376,7 +388,7 @@ visage/
 ├── README.md
 └── visage/
     ├── __init__.py
-    ├── __main__.py             # CLI dispatcher (dashboard / benchmark / remote / export)
+    ├── __main__.py             # CLI dispatcher (benchmark / watch / serve / export / ci-gate)
     ├── app.py                  # Textual Application, timer, data wiring, theme cycling
     ├── alert.py                # Rule-based alert engine (threshold checks, cooldowns)
     ├── config.py               # Zero-dependency JSON config loader
