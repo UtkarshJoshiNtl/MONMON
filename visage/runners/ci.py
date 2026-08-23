@@ -12,6 +12,11 @@ import logging
 from pathlib import Path
 from typing import Any, Sequence
 
+from visage.collectors.system import (
+    collect_run_context,
+    collect_system_spec,
+    summarize_spec,
+)
 from visage.runners.isolated import BenchmarkSummary, run_benchmark
 
 log = logging.getLogger(__name__)
@@ -56,6 +61,7 @@ def generate_markdown_report(
     summary: BenchmarkSummary,
     violations: list[str],
     baseline: dict[str, Any] | None = None,
+    system_spec: dict[str, Any] | None = None,
 ) -> str:
     """Generate a GitHub Action summary compatible markdown report."""
     status_emoji = "\u2705 **PASSED**" if not violations else "\u274c **FAILED (REGRESSION DETECTED)**"
@@ -78,11 +84,20 @@ def generate_markdown_report(
         f"- **Iterations**: {summary.iterations}",
         f"- **Max Allowed CV (Noise)**: {cfg.max_cv_pct:.1f}%",
         "",
+    ]
+
+    if system_spec is not None:
+        lines.extend(["### System Context", ""])
+        for entry in summarize_spec(system_spec):
+            lines.append(f"- {entry}")
+        lines.append("")
+
+    lines.extend([
         "### Profiling Results Summary",
         "",
         "| Metric | Current Mean (\u03bc) | Current Std (\u03c3) | CV (%) | Baseline | Delta | Status |",
         "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |",
-    ]
+    ])
 
     def _format_row(name: str, cur_mean: float, cur_std: float, base_val: float | None, unit: str = "", higher_is_better: bool = False) -> str:
         cv = (cur_std / cur_mean * 100.0) if cur_mean > 0 else 0.0
@@ -119,6 +134,12 @@ def generate_markdown_report(
 
 def run_ci_gate(cfg: CiGateConfig) -> CiGateResult:
     """Execute the benchmark and evaluate all CI performance regression assertions."""
+    # Static system context: captured once at run start, BEFORE the isolation
+    # cage mutates cpufreq state, so the governor reflects the machine's
+    # ambient configuration.
+    system_spec = collect_system_spec()
+    run_context = collect_run_context()
+
     summary = run_benchmark(
         executable=cfg.executable,
         args=cfg.args,
@@ -214,6 +235,8 @@ def run_ci_gate(cfg: CiGateConfig) -> CiGateResult:
         "cycles": summary.cycles,
         "instructions": summary.instructions,
         "cache_misses": summary.cache_misses,
+        "system_spec": system_spec,
+        "context": run_context,
     }
 
     # Save baseline if requested
@@ -236,7 +259,9 @@ def run_ci_gate(cfg: CiGateConfig) -> CiGateResult:
         except Exception as e:
             log.error("Failed to write json report to %s: %s", cfg.output_json_path, e)
 
-    md_report = generate_markdown_report(cfg, summary, violations, baseline_data)
+    md_report = generate_markdown_report(
+        cfg, summary, violations, baseline_data, system_spec=system_spec
+    )
 
     # Save Markdown report if requested
     if cfg.output_md_path:

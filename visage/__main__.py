@@ -396,6 +396,26 @@ def _run_dashboard(config_path: str | None = None) -> None:
     sys.exit(app.run())
 
 
+def _print_system_spec_header(console) -> None:
+    """Print the one-time-per-run system-spec header for benchmark output."""
+    from rich.table import Table
+
+    from visage.collectors.system import collect_system_spec, summarize_spec
+
+    try:
+        spec = collect_system_spec()
+    except Exception:
+        return
+    table = Table(title="System Context", box=None, show_header=False)
+    table.add_column(style="dim")
+    table.add_column()
+    for line in summarize_spec(spec):
+        key, _, val = line.partition(": ")
+        table.add_row(key, val)
+    console.print(table)
+    console.print()
+
+
 def _run_benchmark(preset: str = "all") -> None:
     from rich.console import Console
     from rich.table import Table
@@ -414,6 +434,7 @@ def _run_benchmark(preset: str = "all") -> None:
 
     label = preset.upper() if preset != "all" else "Benchmark Suite"
     console.print(f"[bold]Visage {label}[/]\n")
+    _print_system_spec_header(console)
 
     for name, method in selected:
         with console.status(f"Running {name.lower()} benchmark..."):
